@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 160" width="80" height="160">
+  <defs>
+    <linearGradient id="metalH" x1="0" y1="0.5" x2="1" y2="0.5">
+      <stop offset="0%" stop-color="#141620"/>
+      <stop offset="8%" stop-color="#3a4050"/>
+      <stop offset="20%" stop-color="#7a8292"/>
+      <stop offset="34%" stop-color="#c8cfd8"/>
+      <stop offset="48%" stop-color="#f6f8fb"/>
+      <stop offset="52%" stop-color="#ffffff"/>
+      <stop offset="58%" stop-color="#e8edf3"/>
+      <stop offset="72%" stop-color="#a0a8b6"/>
+      <stop offset="86%" stop-color="#545b6a"/>
+      <stop offset="100%" stop-color="#1a1c24"/>
+    </linearGradient>
+    <linearGradient id="topShine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="bottomShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.35"/>
+    </linearGradient>
+    <radialGradient id="eyeInner" cx="0.5" cy="0.3" r="0.7">
+      <stop offset="0%" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="55%" stop-color="#000000" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.95"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="2"/>
+      <feOffset dx="2" dy="3" result="offset"/>
+      <feComponentTransfer>
+        <feFuncA type="linear" slope="0.5"/>
+      </feComponentTransfer>
+      <feMerge>
+        <feMergeNode/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <g filter="url(#shadow)">
+    <rect x="4" y="8" width="72" height="144" rx="10" ry="10" fill="url(#metalH)"/>
+  </g>
+
+  <rect x="7" y="11" width="66" height="55" rx="8" ry="8" fill="url(#topShine)"/>
+
+  <rect x="7" y="95" width="66" height="55" rx="8" ry="8" fill="url(#bottomShade)"/>
+
+  <line x1="14" y1="10" x2="14" y2="150" stroke="#ffffff" stroke-opacity="0.22" stroke-width="0.6"/>
+  <line x1="19" y1="10" x2="19" y2="150" stroke="#ffffff" stroke-opacity="0.12" stroke-width="0.4"/>
+  <line x1="61" y1="10" x2="61" y2="150" stroke="#ffffff" stroke-opacity="0.12" stroke-width="0.4"/>
+  <line x1="66" y1="10" x2="66" y2="150" stroke="#ffffff" stroke-opacity="0.22" stroke-width="0.6"/>
+  <line x1="40" y1="10" x2="40" y2="150" stroke="#000000" stroke-opacity="0.22" stroke-width="0.5"/>
+  <line x1="45" y1="10" x2="45" y2="150" stroke="#000000" stroke-opacity="0.1" stroke-width="0.5"/>
+
+  <ellipse cx="40" cy="80" rx="23" ry="48" fill="#050608"/>
+  <ellipse cx="40" cy="80" rx="23" ry="48" fill="url(#eyeInner)"/>
+
+  <path d="M 17 80 A 23 48 0 0 1 63 80" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.2"/>
+  <path d="M 19 70 A 21 40 0 0 1 61 70" fill="none" stroke="#ffffff" stroke-opacity="0.25" stroke-width="0.8"/>
+  <path d="M 17 80 A 23 48 0 0 0 63 80" fill="none" stroke="#000000" stroke-opacity="0.7" stroke-width="1.2"/>
+
+  <ellipse cx="33" cy="60" rx="3" ry="5" fill="#ffffff" fill-opacity="0.35"/>
+</svg>
