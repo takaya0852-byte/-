@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>糸通しゲーム</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body {
+    background: linear-gradient(135deg, #1e3c72, #2a5298);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-family: "Hiragino Sans", "Yu Gothic", sans-serif;
+    color: #fff;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    padding: 8px;
+  }
+  h1 { font-size: 20px; margin: 4px 0; }
+  #hud {
+    display: flex;
+    gap: 8px;
+    font-size: 14px;
+    margin-bottom: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  #hud span { background: rgba(0,0,0,0.3); padding: 4px 10px; border-radius: 6px; }
+  #wrap {
+    position: relative;
+    width: 100%;
+    max-width: 720px;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  canvas {
+    background: #fdf6e3;
+    border-radius: 10px;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.4);
+    touch-action: none;
+    width: 100%;
+    height: auto;
+    max-height: calc(100vh - 140px);
+    display: block;
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    background: rgba(0,0,0,0.72);
+    border-radius: 10px;
+    color: #fff;
+    text-align: center;
+    padding: 16px;
+  }
+  #overlay.hidden { display: none; }
+  #overlay h2 { font-size: 26px; margin-bottom: 8px; }
+  #overlay p { font-size: 14px; margin-bottom: 16px; line-height: 1.5; max-width: 300px; }
+  button {
+    font-size: 18px;
+    padding: 12px 28px;
+    border: none;
+    border-radius: 10px;
+    background: #ffb347;
+    color: #222;
+    cursor: pointer;
+    font-weight: bold;
+    touch-action: manipulation;
+  }
+  button:active { background: #ffa726; transform: scale(0.96); }
+  #help { font-size: 11px; opacity: 0.8; text-align: center; margin-top: 4px; }
+</style>
+</head>
+<body>
+  <h1>糸通しゲーム</h1>
+  <div id="hud">
+    <span>Lv <b id="level">1</b></span>
+    <span>⏱ <b id="time">0.0</b>s</span>
+    <span>❌ <b id="miss">0</b></span>
+  </div>
+  <div id="wrap">
+    <canvas id="game" width="720" height="480"></canvas>
+    <div id="overlay">
+      <h2 id="ov-title">糸通しゲーム</h2>
+      <p id="ov-text">指で画面をなぞって、壁に触れずに<br>緑(START)から赤(GOAL)まで糸を通してください。</p>
+      <button id="start">スタート</button>
+    </div>
+  </div>
+  <div id="help">指はキャラの少し上に表示されます</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  const levelEl = document.getElementById('level');
+  const timeEl = document.getElementById('time');
+  const missEl = document.getElementById('miss');
+  const overlay = document.getElementById('overlay');
+  const ovTitle = document.getElementById('ov-title');
+  const ovText = document.getElementById('ov-text');
+  const startBtn = document.getElementById('start');
+
+  const TOUCH_OFFSET_Y = -40;
+
+  const state = {
+    running: false,
+    level: 1,
+    miss: 0,
+    startTime: 0,
+    elapsed: 0,
+    path: [],
+    radius: 28,
+    trail: [],
+    pointer: { x: 0, y: 0, active: false },
+    started: false,
+    shake: 0,
+  };
+
+  function buildPath(level) {
+    const pts = [];
+    const margin = 60;
+    const segments = 6 + level;
+    const amp = Math.max(40, 110 - level * 6);
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments;
+      const x = margin + t * (W - margin * 2);
+      const y = H / 2
+        + Math.sin(t * Math.PI * (2 + level * 0.5)) * amp
+        + Math.cos(t * Math.PI * 1.5) * (amp * 0.4);
+      pts.push({ x, y });
+    }
+    return pts;
+  }
+
+  function resetLevel() {
+    state.path = buildPath(state.level);
+    state.radius = Math.max(16, 34 - state.level * 2);
+    state.trail = [];
+    state.started = false;
+    state.elapsed = 0;
+    levelEl.textContent = state.level;
+    missEl.textContent = state.miss;
+  }
+
+  function distPointToSegment(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    let t = ((px - ax) * dx + (py - ay) * dy) / (len2 || 1);
+    t = Math.max(0, Math.min(1, t));
+    const cx = ax + t * dx, cy = ay + t * dy;
+    return Math.hypot(px - cx, py - cy);
+  }
+
+  function distToPath(px, py) {
+    let min = Infinity;
+    for (let i = 0; i < state.path.length - 1; i++) {
+      const a = state.path[i], b = state.path[i + 1];
+      const d = distPointToSegment(px, py, a.x, a.y, b.x, b.y);
+      if (d < min) min = d;
+    }
+    return min;
+  }
+
+  function drawPath() {
+    ctx.save();
+    if (state.shake > 0) {
+      ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+      state.shake *= 0.85;
+      if (state.shake < 0.5) state.shake = 0;
+    }
+    ctx.clearRect(-20, -20, W + 40, H + 40);
+
+    // Background grid
+    ctx.fillStyle = '#fdf6e3';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#efe6cc';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 30) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 30) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    // Wall corridor
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#2a5298';
+    ctx.lineWidth = state.radius * 2 + 8;
+    ctx.beginPath();
+    ctx.moveTo(state.path[0].x, state.path[0].y);
+    for (let i = 1; i < state.path.length; i++) {
+      ctx.lineTo(state.path[i].x, state.path[i].y);
+    }
+    ctx.stroke();
+
+    // Safe corridor
+    ctx.strokeStyle = '#fdf6e3';
+    ctx.lineWidth = state.radius * 2;
+    ctx.stroke();
+
+    // Start
+    const s = state.path[0];
+    ctx.fillStyle = '#2ecc71';
+    ctx.beginPath(); ctx.arc(s.x, s.y, state.radius - 2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('START', s.x, s.y);
+
+    // Goal
+    const g = state.path[state.path.length - 1];
+    ctx.fillStyle = '#e74c3c';
+    ctx.beginPath(); ctx.arc(g.x, g.y, state.radius - 2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText('GOAL', g.x, g.y);
+
+    // Trail
+    if (state.trail.length > 1) {
+      ctx.strokeStyle = '#c0392b';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(state.trail[0].x, state.trail[0].y);
+      for (let i = 1; i < state.trail.length; i++) {
+        ctx.lineTo(state.trail[i].x, state.trail[i].y);
+      }
+      ctx.stroke();
+    }
+
+    // Player pointer
+    if (state.pointer.active) {
+      const p = state.pointer;
+      ctx.fillStyle = '#8e44ad';
+      ctx.beginPath(); ctx.arc(p.x, p.y, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function update() {
+    if (state.running) {
+      state.elapsed = (performance.now() - state.startTime) / 1000;
+      timeEl.textContent = state.elapsed.toFixed(1);
+
+      const p = state.pointer;
+      if (p.active) {
+        const start = state.path[0];
+        const goal = state.path[state.path.length - 1];
+
+        if (!state.started) {
+          if (Math.hypot(p.x - start.x, p.y - start.y) < state.radius - 2) {
+            state.started = true;
+            state.startTime = performance.now();
+          }
+        } else {
+          const d = distToPath(p.x, p.y);
+          if (d > state.radius) {
+            state.miss++;
+            missEl.textContent = state.miss;
+            state.started = false;
+            state.trail = [];
+            state.shake = 12;
+          } else {
+            state.trail.push({ x: p.x, y: p.y });
+            if (state.trail.length > 600) state.trail.shift();
+            if (Math.hypot(p.x - goal.x, p.y - goal.y) < state.radius - 4) {
+              levelClear();
+            }
+          }
+        }
+      } else if (state.started) {
+        state.started = false;
+        state.trail = [];
+      }
+    }
+    drawPath();
+    requestAnimationFrame(update);
+  }
+
+  function levelClear() {
+    state.running = false;
+    const t = state.elapsed.toFixed(1);
+    const clearedLevel = state.level;
+    state.level++;
+    ovTitle.textContent = '🎉 クリア！';
+    ovText.innerHTML = `レベル ${clearedLevel} を <b>${t} 秒</b> でクリア！<br>ミス ${state.miss} 回`;
+    startBtn.textContent = '次のレベルへ';
+    overlay.classList.remove('hidden');
+  }
+
+  function startGame() {
+    overlay.classList.add('hidden');
+    resetLevel();
+    state.running = true;
+    state.startTime = performance.now();
+  }
+
+  function setPointerFromEvent(clientX, clientY, isTouch) {
+    const r = canvas.getBoundingClientRect();
+    const sx = W / r.width;
+    const sy = H / r.height;
+    let x = (clientX - r.left) * sx;
+    let y = (clientY - r.top) * sy;
+    if (isTouch) y += TOUCH_OFFSET_Y * sy;
+    state.pointer.x = x;
+    state.pointer.y = y;
+    state.pointer.active = true;
+  }
+
+  canvas.addEventListener('touchstart', e => {
+    e.preventDefault();
+    const t = e.touches[0];
+    setPointerFromEvent(t.clientX, t.clientY, true);
+  }, { passive: false });
+  canvas.addEventListener('touchmove', e => {
+    e.preventDefault();
+    const t = e.touches[0];
+    setPointerFromEvent(t.clientX, t.clientY, true);
+  }, { passive: false });
+  canvas.addEventListener('touchend', e => {
+    e.preventDefault();
+    state.pointer.active = false;
+  }, { passive: false });
+  canvas.addEventListener('touchcancel', e => {
+    e.preventDefault();
+    state.pointer.active = false;
+  }, { passive: false });
+
+  canvas.addEventListener('mousedown', e => setPointerFromEvent(e.clientX, e.clientY, false));
+  canvas.addEventListener('mousemove', e => {
+    if (e.buttons > 0) setPointerFromEvent(e.clientX, e.clientY, false);
+  });
+  canvas.addEventListener('mouseup', () => { state.pointer.active = false; });
+  canvas.addEventListener('mouseleave', () => { state.pointer.active = false; });
+
+  startBtn.addEventListener('click', startGame);
+  startBtn.addEventListener('touchend', e => { e.preventDefault(); startGame(); }, { passive: false });
+
+  document.addEventListener('gesturestart', e => e.preventDefault());
+  document.addEventListener('dblclick', e => e.preventDefault());
+
+  resetLevel();
+  update();
+})();
+</script>
+</body>
+</html>
