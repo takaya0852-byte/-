@@ -147,7 +147,7 @@
     needles: [],
     spawnTimer: 0,
     speed: 0,
-    trail: [],
+    rope: [],
     exploding: false,
     explodeT: 0,
     explodePos: { x: 0, y: 0 },
@@ -157,7 +157,61 @@
   const GRAVITY = 900;
   const LIFT = -1400;
   const MAX_V = 900;
-  const THREAD_X_RATIO = 0.28;
+  const THREAD_X_RATIO = 0.32;
+
+  const ROPE_SEGMENTS = 28;
+  const ROPE_GRAVITY = 520;
+  const ROPE_DAMPING = 0.985;
+  const CONSTRAINT_ITER = 10;
+
+  function initRope() {
+    state.rope = [];
+    const tx = W * THREAD_X_RATIO;
+    const tipY = state.thread.y;
+    for (let i = 0; i < ROPE_SEGMENTS; i++) {
+      const t = i / (ROPE_SEGMENTS - 1);
+      const x = -20 + t * (tx + 20);
+      state.rope.push({ x, y: tipY, px: x, py: tipY });
+    }
+    state.segLen = (tx + 20) / (ROPE_SEGMENTS - 1) * 1.05;
+  }
+
+  function updateRope(dt, tipX, tipY, tipVY) {
+    const r = state.rope;
+    if (!r.length) return;
+
+    for (let i = 1; i < r.length - 1; i++) {
+      const p = r[i];
+      const vx = (p.x - p.px) * ROPE_DAMPING;
+      const vy = (p.y - p.py) * ROPE_DAMPING;
+      p.px = p.x;
+      p.py = p.y;
+      p.x += vx;
+      p.y += vy + ROPE_GRAVITY * dt * dt;
+    }
+
+    // Pin ends
+    r[0].x = -20; r[0].y = tipY * 0.2 + H * 0.5 * 0.8;
+    const last = r[r.length - 1];
+    last.px = last.x; last.py = last.y;
+    last.x = tipX; last.y = tipY;
+
+    // Solve distance constraints
+    for (let iter = 0; iter < CONSTRAINT_ITER; iter++) {
+      for (let i = 0; i < r.length - 1; i++) {
+        const a = r[i], b = r[i + 1];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy) || 0.0001;
+        const diff = (dist - state.segLen) / dist;
+        const ox = dx * 0.5 * diff;
+        const oy = dy * 0.5 * diff;
+        if (i !== 0) { a.x += ox; a.y += oy; }
+        if (i + 1 !== r.length - 1) { b.x -= ox; b.y -= oy; }
+      }
+      r[0].x = -20;
+      last.x = tipX; last.y = tipY;
+    }
+  }
 
   function initStars() {
     state.stars = [];
@@ -178,11 +232,11 @@
     state.needles = [];
     state.spawnTimer = 0;
     state.speed = 220;
-    state.trail = [];
     state.exploding = false;
     state.explodeT = 0;
     scoreEl.textContent = '0';
     initStars();
+    initRope();
   }
 
   function spawnNeedle() {
@@ -251,9 +305,8 @@
         gameOver();
       }
 
-      // Trail
-      state.trail.push({ x: tx, y: state.thread.y });
-      if (state.trail.length > 40) state.trail.shift();
+      // Rope physics
+      updateRope(dt, tx, state.thread.y, state.thread.vy);
 
       // Spawn needles
       state.spawnTimer -= dt;
@@ -346,33 +399,52 @@
       ctx.fill();
     }
 
-    // Trail (thread already passed)
-    if (state.trail.length > 1) {
-      ctx.strokeStyle = '#ff3355';
-      ctx.lineWidth = 3;
+    // Rope (thread) - drawn as smooth curve through physics points
+    if (state.rope.length > 1) {
+      const r = state.rope;
+
+      // Shadow layer
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.lineWidth = 5;
       ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       ctx.beginPath();
-      ctx.moveTo(0, state.trail[0].y);
-      for (let i = 0; i < state.trail.length; i++) {
-        ctx.lineTo(state.trail[i].x, state.trail[i].y);
+      ctx.moveTo(r[0].x + 1, r[0].y + 3);
+      for (let i = 1; i < r.length - 1; i++) {
+        const xc = (r[i].x + r[i + 1].x) / 2 + 1;
+        const yc = (r[i].y + r[i + 1].y) / 2 + 3;
+        ctx.quadraticCurveTo(r[i].x + 1, r[i].y + 3, xc, yc);
       }
+      ctx.lineTo(r[r.length - 1].x + 1, r[r.length - 1].y + 3);
+      ctx.stroke();
+
+      // Main thread with gradient
+      const grad = ctx.createLinearGradient(0, 0, W, 0);
+      grad.addColorStop(0, '#ff5577');
+      grad.addColorStop(1, '#ff2244');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(r[0].x, r[0].y);
+      for (let i = 1; i < r.length - 1; i++) {
+        const xc = (r[i].x + r[i + 1].x) / 2;
+        const yc = (r[i].y + r[i + 1].y) / 2;
+        ctx.quadraticCurveTo(r[i].x, r[i].y, xc, yc);
+      }
+      ctx.lineTo(r[r.length - 1].x, r[r.length - 1].y);
+      ctx.stroke();
+
+      // Highlight line
+      ctx.strokeStyle = 'rgba(255,200,210,0.5)';
+      ctx.lineWidth = 1;
       ctx.stroke();
     }
 
-    // Live thread (from left edge to current tip)
     if (!state.exploding) {
-      ctx.strokeStyle = '#ff3355';
-      ctx.lineWidth = 3;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(0, state.thread.y);
-      ctx.lineTo(tx, state.thread.y);
-      ctx.stroke();
-
-      // Thread tip (small glowing bead)
+      // Thread tip (glowing bead)
       ctx.fillStyle = '#ffd866';
       ctx.shadowColor = '#ffd866';
-      ctx.shadowBlur = 12;
+      ctx.shadowBlur = 14;
       ctx.beginPath();
       ctx.arc(tx, state.thread.y, 6, 0, Math.PI * 2);
       ctx.fill();
