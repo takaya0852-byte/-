@@ -285,6 +285,131 @@
     }, 900);
   }
 
+  function drawNeedle(ctx, n, H) {
+    const half = n.holeSize / 2;
+    const shaftW = 14;
+    const bulgeW = shaftW * 1.55;
+    const bulgeH = half + 18;
+    const x = n.x;
+
+    // Drop shadow
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.filter = 'blur(4px)';
+    ctx.fillRect(x - shaftW / 2 + 3, 0, shaftW, H);
+    ctx.restore();
+
+    // Metallic shaft gradient (chrome-like with multiple highlights)
+    const sg = ctx.createLinearGradient(x - shaftW, 0, x + shaftW, 0);
+    sg.addColorStop(0.00, '#3a3e46');
+    sg.addColorStop(0.15, '#6a7180');
+    sg.addColorStop(0.32, '#c5cbd4');
+    sg.addColorStop(0.45, '#ffffff');
+    sg.addColorStop(0.55, '#ecf1f6');
+    sg.addColorStop(0.72, '#a2a9b4');
+    sg.addColorStop(0.88, '#5a616c');
+    sg.addColorStop(1.00, '#2d3039');
+    ctx.fillStyle = sg;
+
+    // Upper shaft
+    ctx.fillRect(x - shaftW / 2, 0, shaftW, n.holeY - bulgeH / 2);
+    // Lower shaft
+    ctx.fillRect(x - shaftW / 2, n.holeY + bulgeH / 2, shaftW, H - (n.holeY + bulgeH / 2));
+
+    // Subtle vertical scratches for surface texture
+    ctx.save();
+    ctx.globalAlpha = 0.25;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(x - shaftW / 2 + 3, 0); ctx.lineTo(x - shaftW / 2 + 3, H);
+    ctx.moveTo(x + shaftW / 2 - 4, 0); ctx.lineTo(x + shaftW / 2 - 4, H);
+    ctx.stroke();
+    ctx.globalAlpha = 0.15;
+    ctx.strokeStyle = '#000000';
+    ctx.beginPath();
+    ctx.moveTo(x - 1, 0); ctx.lineTo(x - 1, H);
+    ctx.stroke();
+    ctx.restore();
+
+    // Bulge around the eye (slightly wider metallic lump)
+    const bg = ctx.createLinearGradient(x - bulgeW, 0, x + bulgeW, 0);
+    bg.addColorStop(0.00, '#2d3039');
+    bg.addColorStop(0.20, '#7a8290');
+    bg.addColorStop(0.40, '#d5dae2');
+    bg.addColorStop(0.50, '#ffffff');
+    bg.addColorStop(0.60, '#e0e5ec');
+    bg.addColorStop(0.80, '#6e7582');
+    bg.addColorStop(1.00, '#22252c');
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    roundedRect(ctx, x - bulgeW / 2, n.holeY - bulgeH / 2, bulgeW, bulgeH, 6);
+    ctx.fill();
+
+    // Highlight on bulge top-left
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    const hg = ctx.createLinearGradient(0, n.holeY - bulgeH / 2, 0, n.holeY);
+    hg.addColorStop(0, 'rgba(255,255,255,0.8)');
+    hg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = hg;
+    ctx.beginPath();
+    roundedRect(ctx, x - bulgeW / 2 + 1, n.holeY - bulgeH / 2 + 1, bulgeW - 2, bulgeH / 2, 5);
+    ctx.fill();
+    ctx.restore();
+
+    // Eye hole - dark center
+    const eyeRX = bulgeW * 0.28;
+    const eyeRY = half * 0.88;
+    ctx.fillStyle = '#050608';
+    ctx.beginPath();
+    ctx.ellipse(x, n.holeY, eyeRX, eyeRY, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Inner shadow of eye (darker rim)
+    const eg = ctx.createRadialGradient(x, n.holeY - eyeRY * 0.2, 0, x, n.holeY, eyeRX);
+    eg.addColorStop(0, 'rgba(40,45,55,0.7)');
+    eg.addColorStop(0.7, 'rgba(0,0,0,0)');
+    ctx.fillStyle = eg;
+    ctx.beginPath();
+    ctx.ellipse(x, n.holeY, eyeRX, eyeRY, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Inner highlight rim (catch light on top edge of hole)
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(x, n.holeY - 0.5, eyeRX - 0.8, eyeRY - 0.8, 0, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+
+    // Darker rim (bottom of hole in shadow)
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+    ctx.beginPath();
+    ctx.ellipse(x, n.holeY + 0.5, eyeRX - 0.5, eyeRY - 0.5, 0, Math.PI * 0.1, Math.PI * 0.9);
+    ctx.stroke();
+
+    // Top pointy tip (goes off-screen but peeks)
+    ctx.fillStyle = '#cfd5dc';
+    ctx.beginPath();
+    ctx.moveTo(x - shaftW / 2, 0);
+    ctx.lineTo(x + shaftW / 2, 0);
+    ctx.lineTo(x, -10);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function roundedRect(ctx, x, y, w, h, r) {
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+  }
+
   let lastT = 0;
   function loop(t) {
     const dt = Math.min(0.033, (t - lastT) / 1000 || 0);
@@ -365,38 +490,9 @@
 
     const tx = W * THREAD_X_RATIO;
 
-    // Needles
+    // Needles (realistic metallic)
     for (const n of state.needles) {
-      const half = n.holeSize / 2;
-      const shaftW = 10;
-
-      // Upper needle part
-      const grad1 = ctx.createLinearGradient(n.x - shaftW, 0, n.x + shaftW, 0);
-      grad1.addColorStop(0, '#aab0b8');
-      grad1.addColorStop(0.5, '#f0f2f5');
-      grad1.addColorStop(1, '#aab0b8');
-      ctx.fillStyle = grad1;
-
-      // Top segment
-      ctx.fillRect(n.x - shaftW/2, 0, shaftW, n.holeY - half);
-      // Bottom segment
-      ctx.fillRect(n.x - shaftW/2, n.holeY + half, shaftW, H - (n.holeY + half));
-
-      // Eye outline (the hole)
-      ctx.strokeStyle = '#888';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(n.x, n.holeY, shaftW * 0.9, half * 0.85, 0, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Top needle tip (pointy top)
-      ctx.fillStyle = '#d8dce1';
-      ctx.beginPath();
-      ctx.moveTo(n.x - shaftW/2, 0);
-      ctx.lineTo(n.x + shaftW/2, 0);
-      ctx.lineTo(n.x, -8);
-      ctx.closePath();
-      ctx.fill();
+      drawNeedle(ctx, n, H);
     }
 
     // Rope (thread) - drawn as smooth curve through physics points
