@@ -1,523 +1,520 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ja">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<title>糸通し</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<title>Reverse Run — テストプレイ版</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-  html, body { width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
-  body {
-    background: #111;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    font-family: "Hiragino Sans", "Yu Gothic", sans-serif;
-    color: #fff;
-    user-select: none;
-    -webkit-user-select: none;
-    touch-action: none;
+  :root {
+    --bg: #111111;
+    --fg: #ffffff;
+    --wall: #2a2a2a;
+    --wall-edge: #3a3a3a;
+    --neon: #00e6a8;
+    --danger: #ff4d6d;
+    --accent: #ffd166;
   }
-  #wrap {
-    position: relative;
-    width: 100vw;
-    height: 100vh;
-    max-width: 500px;
-    margin: 0 auto;
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #stage {
+    position: fixed; inset: 0;
+    display: grid; place-items: center;
   }
   canvas {
+    background: var(--bg);
     display: block;
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(180deg, #1b2735 0%, #090a0f 100%);
     touch-action: none;
+    box-shadow: 0 0 40px rgba(0, 230, 168, 0.15);
   }
-  #ui {
-    position: absolute;
-    top: 12px;
-    left: 0;
-    right: 0;
-    display: flex;
-    justify-content: space-between;
-    padding: 0 16px;
+  /* --- HUD --- */
+  .hud {
+    position: fixed; top: env(safe-area-inset-top, 0px); left: 0; right: 0;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 14px 18px;
     pointer-events: none;
-    font-weight: bold;
-    text-shadow: 0 2px 6px rgba(0,0,0,0.8);
+    font-variant-numeric: tabular-nums;
   }
-  #score { font-size: 42px; }
-  #best { font-size: 16px; opacity: 0.8; align-self: flex-end; }
-  #overlay {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-    background: rgba(0,0,0,0.75);
-    text-align: center;
-    padding: 20px;
+  .hud .score { font-size: 34px; font-weight: 800; letter-spacing: 0.05em; }
+  .hud .mode { font-size: 13px; opacity: 0.8; letter-spacing: 0.25em; color: var(--accent); }
+
+  /* --- Overlays --- */
+  .overlay {
+    position: fixed; inset: 0;
+    display: grid; place-items: center;
+    background: rgba(0,0,0,0.55);
+    backdrop-filter: blur(2px);
+    z-index: 10;
   }
-  #overlay.hidden { display: none; }
-  #overlay h2 { font-size: 32px; margin-bottom: 10px; }
-  #overlay .big { font-size: 56px; color: #ffd866; margin: 8px 0; font-weight: bold; }
-  #overlay p { font-size: 15px; margin-bottom: 20px; line-height: 1.6; opacity: 0.9; }
+  .panel {
+    text-align: center; padding: 28px 26px;
+    min-width: 260px;
+  }
+  .panel h1 { font-size: 44px; letter-spacing: 0.12em; margin-bottom: 8px; }
+  .panel h1 span { color: var(--neon); }
+  .panel p { opacity: 0.85; margin: 6px 0; }
+  .panel .big { font-size: 18px; letter-spacing: 0.3em; margin-top: 18px;
+    animation: pulse 1.2s ease-in-out infinite alternate; color: var(--neon); }
+  .panel .stat { font-size: 32px; font-weight: 800; margin: 4px 0 18px; }
+  .panel .row { display: flex; gap: 10px; justify-content: center; margin-top: 10px; }
   button {
-    font-size: 20px;
-    padding: 14px 40px;
-    border: none;
-    border-radius: 999px;
-    background: #ffb347;
-    color: #222;
-    font-weight: bold;
-    cursor: pointer;
-    touch-action: manipulation;
-    box-shadow: 0 4px 0 #c98a2e;
+    font: inherit; padding: 12px 22px; border-radius: 999px;
+    background: var(--neon); color: #00332a; font-weight: 800;
+    border: none; letter-spacing: 0.15em; cursor: pointer;
+    box-shadow: 0 6px 16px rgba(0, 230, 168, 0.35);
   }
-  button:active { transform: translateY(2px); box-shadow: 0 2px 0 #c98a2e; }
-  #hint {
-    position: absolute;
-    bottom: 24px;
-    left: 0; right: 0;
-    text-align: center;
-    font-size: 14px;
-    opacity: 0.6;
-    pointer-events: none;
-    animation: blink 1.4s ease-in-out infinite;
+  button.secondary {
+    background: transparent; color: var(--fg); border: 1px solid rgba(255,255,255,0.35);
+    box-shadow: none;
   }
-  @keyframes blink { 50% { opacity: 0.2; } }
+  button:active { transform: translateY(1px); }
+
+  /* --- Phase banner --- */
+  .phase-banner {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    pointer-events: none; z-index: 5;
+    font-size: 36px; font-weight: 900; letter-spacing: 0.3em;
+    color: var(--accent);
+    text-shadow: 0 0 20px rgba(255, 209, 102, 0.5);
+    opacity: 0; transition: opacity 250ms ease;
+  }
+  .phase-banner.show { opacity: 1; }
+
+  @keyframes pulse { from { opacity: 0.4 } to { opacity: 1 } }
+
+  .hidden { display: none !important; }
+  .mini { font-size: 12px; opacity: 0.6; letter-spacing: 0.2em; margin-top: 20px; }
 </style>
 </head>
 <body>
-  <div id="wrap">
-    <canvas id="game"></canvas>
-    <div id="ui">
-      <div id="score">0</div>
-      <div id="best">BEST 0</div>
-    </div>
-    <div id="hint">画面をタップして開始</div>
-    <div id="overlay">
-      <h2 id="ov-title">糸通し</h2>
-      <p id="ov-text">
-        画面を<b>押している間</b>は糸が上がり、<br>
-        <b>離すと</b>下がります。<br>
-        迫りくる針の穴に糸を通そう！
-      </p>
-      <button id="start">スタート</button>
+
+<div id="stage">
+  <canvas id="game" width="420" height="740" aria-label="Reverse Run canvas"></canvas>
+</div>
+
+<!-- HUD -->
+<div class="hud">
+  <div class="score" id="scoreText">0</div>
+  <div class="mode" id="modeText">NORMAL</div>
+</div>
+
+<!-- Phase banner -->
+<div class="phase-banner" id="phaseBanner">MODE CHANGED</div>
+
+<!-- Start overlay -->
+<div class="overlay" id="startOverlay">
+  <div class="panel">
+    <h1>REVERSE <span>RUN</span></h1>
+    <p>スワイプと 逆方向 に進む。</p>
+    <p>壁に当たったら終わり。</p>
+    <div class="big">TAP TO START</div>
+    <p class="mini">BEST <span id="startBest">0</span></p>
+  </div>
+</div>
+
+<!-- Game over overlay -->
+<div class="overlay hidden" id="resultOverlay">
+  <div class="panel">
+    <h1>GAME <span>OVER</span></h1>
+    <p>SCORE</p>
+    <div class="stat" id="resultScore">0</div>
+    <p>BEST</p>
+    <div class="stat" id="resultBest">0</div>
+    <div class="row">
+      <button id="retryBtn">RETRY</button>
+      <button id="reviveBtn" class="secondary">REVIVE (AD)</button>
     </div>
   </div>
+</div>
 
 <script>
+/* =========================================================================
+   Reverse Run — Web Playable Prototype
+   - Unity版(Assets/Scripts 配下)と同じ仕様をJSで再現
+   - スワイプ入力 → モード変換 → 0.25秒遅延キュー → プレイヤー反映
+   ========================================================================= */
 (() => {
-  const canvas = document.getElementById('game');
-  const ctx = canvas.getContext('2d');
-  const wrap = document.getElementById('wrap');
+  // -----------------------------
+  // 設定 (Unity の GameConfig.cs と対応)
+  // -----------------------------
+  const CFG = {
+    baseSpeed: 5,              // units/sec (ロジック座標)
+    maxSpeed: 9,
+    scorePerDistance: 3,
+    baseInputDelay: 0.25,      // sec
+    maxInputDelay: 0.40,
+    minSwipePixels: 30,
+    initialCorridorWidth: 3.0, // units
+    minCorridorWidth: 1.2,
+    segLenMin: 3,
+    segLenMax: 6,
+    spawnAhead: 22,
+    despawnBehind: 10,
+    turnProb: 0.35,
+    maxLateralOffset: 2.4,
+    phases: [
+      { t: 0,  m: "NORMAL"     },
+      { t: 10, m: "REVERSE_X"  },
+      { t: 20, m: "REVERSE_Y"  },
+      { t: 30, m: "REVERSE_ALL"},
+      { t: 40, m: "RANDOM"     }
+    ],
+    phaseFreeze: 0.3,
+    peakScore: 60
+  };
+  const UNITS_PER_VIEW_HEIGHT = 18; // キャンバス縦が 18 units になるようにスケール
 
-  const scoreEl = document.getElementById('score');
-  const bestEl = document.getElementById('best');
-  const overlay = document.getElementById('overlay');
-  const ovTitle = document.getElementById('ov-title');
-  const ovText = document.getElementById('ov-text');
-  const startBtn = document.getElementById('start');
-  const hint = document.getElementById('hint');
+  // -----------------------------
+  // Canvas
+  // -----------------------------
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
 
-  let W = 0, H = 0, DPR = 1;
-  function resize() {
-    DPR = Math.min(window.devicePixelRatio || 1, 2);
-    const rect = wrap.getBoundingClientRect();
-    W = rect.width;
-    H = rect.height;
-    canvas.width = W * DPR;
-    canvas.height = H * DPR;
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  function fitCanvas() {
+    // 縦画面向け。デバイス比に合わせて resize。
+    const dpr = window.devicePixelRatio || 1;
+    const targetAspect = 9 / 16; // 縦長
+    const vh = window.innerHeight;
+    const vw = window.innerWidth;
+    let cssH = vh;
+    let cssW = vh * targetAspect;
+    if (cssW > vw) { cssW = vw; cssH = vw / targetAspect; }
+    canvas.style.width = cssW + "px";
+    canvas.style.height = cssH + "px";
+    canvas.width = Math.floor(cssW * dpr);
+    canvas.height = Math.floor(cssH * dpr);
   }
-  window.addEventListener('resize', resize);
-  resize();
+  fitCanvas();
+  window.addEventListener("resize", fitCanvas);
 
-  const BEST_KEY = 'itotooshi_best';
-  let best = parseInt(localStorage.getItem(BEST_KEY) || '0', 10);
-  bestEl.textContent = 'BEST ' + best;
+  function unitsToPx() { return canvas.height / UNITS_PER_VIEW_HEIGHT; }
 
-  const needleImg = new Image();
-  needleImg.src = 'needle.svg';
-  let needleImgReady = false;
-  needleImg.onload = () => { needleImgReady = true; };
+  // -----------------------------
+  // 状態
+  // -----------------------------
+  const STATE = { START: "start", READY: "ready", PLAY: "play", GAMEOVER: "gameover" };
+  let state = STATE.START;
+  let score = 0, best = parseInt(localStorage.getItem("reverseRun.best") || "0", 10);
+  document.getElementById("startBest").textContent = best;
 
-  const state = {
-    running: false,
-    score: 0,
-    thread: { y: 0, vy: 0 },
-    pressing: false,
-    needles: [],
-    spawnTimer: 0,
-    speed: 0,
-    rope: [],
-    exploding: false,
-    explodeT: 0,
-    explodePos: { x: 0, y: 0 },
-    stars: [],
+  // プレイヤー
+  const player = {
+    x: 0, y: 0,
+    dx: 0, dy: 1,   // 初期は上 (logical)
+    speed: CFG.baseSpeed,
+    radius: 0.35
   };
 
-  const GRAVITY = 900;
-  const LIFT = -1400;
-  const MAX_V = 900;
-  const THREAD_X_RATIO = 0.32;
+  // ステージ (通路セグメント配列)
+  let segments = [];
+  let nextSpawnY = 0;
+  let currentCenterX = 0;
 
-  const ROPE_SEGMENTS = 28;
-  const ROPE_GRAVITY = 520;
-  const ROPE_DAMPING = 0.985;
-  const CONSTRAINT_ITER = 10;
+  // 入力
+  let mode = "NORMAL";
+  let inputDelay = CFG.baseInputDelay;
+  const inputQueue = []; // {dir: {x,y}, fireAt}
 
-  function initRope() {
-    state.rope = [];
-    const tx = W * THREAD_X_RATIO;
-    const tipY = state.thread.y;
-    for (let i = 0; i < ROPE_SEGMENTS; i++) {
-      const t = i / (ROPE_SEGMENTS - 1);
-      const x = -20 + t * (tx + 20);
-      state.rope.push({ x, y: tipY, px: x, py: tipY });
-    }
-    state.segLen = (tx + 20) / (ROPE_SEGMENTS - 1) * 1.05;
+  // フェーズ
+  let currentPhase = "NORMAL";
+  let phaseFreezeUntil = 0;
+
+  // 時間
+  let lastTs = 0;
+
+  // -----------------------------
+  // 難易度
+  // -----------------------------
+  const t01 = (s) => Math.max(0, Math.min(1, s / CFG.peakScore));
+  const currentSpeed  = (s) => CFG.baseSpeed + (CFG.maxSpeed - CFG.baseSpeed) * t01(s);
+  const currentWidth  = (s) => CFG.initialCorridorWidth +
+    (CFG.minCorridorWidth - CFG.initialCorridorWidth) * t01(s);
+  const currentDelay  = (s) => CFG.baseInputDelay +
+    (CFG.maxInputDelay - CFG.baseInputDelay) * t01(s);
+  function resolvePhase(s) {
+    let m = "NORMAL";
+    for (const p of CFG.phases) if (s >= p.t) m = p.m; else break;
+    return m;
   }
 
-  function updateRope(dt, tipX, tipY, tipVY) {
-    const r = state.rope;
-    if (!r.length) return;
-
-    for (let i = 1; i < r.length - 1; i++) {
-      const p = r[i];
-      const vx = (p.x - p.px) * ROPE_DAMPING;
-      const vy = (p.y - p.py) * ROPE_DAMPING;
-      p.px = p.x;
-      p.py = p.y;
-      p.x += vx;
-      p.y += vy + ROPE_GRAVITY * dt * dt;
-    }
-
-    // Pin ends
-    r[0].x = -20; r[0].y = tipY * 0.2 + H * 0.5 * 0.8;
-    const last = r[r.length - 1];
-    last.px = last.x; last.py = last.y;
-    last.x = tipX; last.y = tipY;
-
-    // Solve distance constraints
-    for (let iter = 0; iter < CONSTRAINT_ITER; iter++) {
-      for (let i = 0; i < r.length - 1; i++) {
-        const a = r[i], b = r[i + 1];
-        const dx = b.x - a.x, dy = b.y - a.y;
-        const dist = Math.hypot(dx, dy) || 0.0001;
-        const diff = (dist - state.segLen) / dist;
-        const ox = dx * 0.5 * diff;
-        const oy = dy * 0.5 * diff;
-        if (i !== 0) { a.x += ox; a.y += oy; }
-        if (i + 1 !== r.length - 1) { b.x -= ox; b.y -= oy; }
-      }
-      r[0].x = -20;
-      last.x = tipX; last.y = tipY;
-    }
+  // -----------------------------
+  // ステージ生成
+  // -----------------------------
+  function resetStage() {
+    segments = [];
+    currentCenterX = 0;
+    nextSpawnY = -4;
+    while (nextSpawnY < player.y + CFG.spawnAhead) spawnSegment();
   }
-
-  function initStars() {
-    state.stars = [];
-    for (let i = 0; i < 60; i++) {
-      state.stars.push({
-        x: Math.random() * W,
-        y: Math.random() * H,
-        r: Math.random() * 1.4 + 0.3,
-        s: Math.random() * 20 + 10,
-      });
+  function spawnSegment() {
+    const len = CFG.segLenMin + Math.random() * (CFG.segLenMax - CFG.segLenMin);
+    const w = currentWidth(score);
+    if (Math.random() < CFG.turnProb) {
+      const off = (Math.random() * 2 - 1) * CFG.maxLateralOffset;
+      currentCenterX = Math.max(-6, Math.min(6, currentCenterX + off));
     }
-  }
-
-  function reset() {
-    state.score = 0;
-    state.thread.y = H / 2;
-    state.thread.vy = 0;
-    state.needles = [];
-    state.spawnTimer = 0;
-    state.speed = 220;
-    state.exploding = false;
-    state.explodeT = 0;
-    scoreEl.textContent = '0';
-    initStars();
-    initRope();
-  }
-
-  function spawnNeedle() {
-    const holeSize = Math.max(42, 110 - state.score * 2.2);
-    const margin = 60;
-    const holeY = margin + Math.random() * (H - margin * 2);
-    state.needles.push({
-      x: W + 20,
-      holeY,
-      holeSize,
-      passed: false,
-      hit: false,
+    segments.push({
+      cx: currentCenterX,
+      bottomY: nextSpawnY,
+      topY: nextSpawnY + len,
+      width: w
     });
+    nextSpawnY += len;
+  }
+  function tickStage() {
+    while (nextSpawnY < player.y + CFG.spawnAhead) spawnSegment();
+    while (segments.length > 0 && segments[0].topY < player.y - CFG.despawnBehind) segments.shift();
   }
 
-  function explode(x, y) {
-    state.exploding = true;
-    state.explodeT = 0;
-    state.explodePos.x = x;
-    state.explodePos.y = y;
-    state.particles = [];
-    for (let i = 0; i < 30; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const v = Math.random() * 300 + 100;
-      state.particles.push({
-        x, y,
-        vx: Math.cos(a) * v,
-        vy: Math.sin(a) * v,
-        life: 1,
-      });
+  // -----------------------------
+  // 入力 (スワイプ)
+  // -----------------------------
+  let touchStart = null;
+  function onDown(x, y) { touchStart = { x, y }; }
+  function onUp(x, y) {
+    if (!touchStart) return;
+    const dx = x - touchStart.x, dy = y - touchStart.y;
+    touchStart = null;
+    if (Math.hypot(dx, dy) < CFG.minSwipePixels) return;
+    // 4方向スナップ (画面ピクセル y は下が正なので反転して "上スワイプ = +y")
+    let dir;
+    if (Math.abs(dx) > Math.abs(dy)) dir = { x: Math.sign(dx), y: 0 };
+    else                             dir = { x: 0, y: -Math.sign(dy) }; // up swipe -> +y logical
+    // モード変換
+    dir = transform(dir, mode);
+    inputQueue.push({ dir, fireAt: performance.now() / 1000 + inputDelay });
+  }
+  function transform(d, m) {
+    switch (m) {
+      case "NORMAL":     return d;
+      case "REVERSE_X":  return { x: -d.x, y: d.y };
+      case "REVERSE_Y":  return { x: d.x,  y: -d.y };
+      case "REVERSE_ALL":return { x: -d.x, y: -d.y };
+      case "RANDOM": {
+        const r = Math.floor(Math.random() * 4);
+        return [d, {x:-d.x,y:d.y}, {x:d.x,y:-d.y}, {x:-d.x,y:-d.y}][r];
+      }
+      default: return d;
     }
   }
 
+  canvas.addEventListener("pointerdown", (e) => {
+    if (state !== STATE.PLAY) return;
+    onDown(e.clientX, e.clientY);
+  });
+  canvas.addEventListener("pointerup", (e) => {
+    if (state !== STATE.PLAY) return;
+    onUp(e.clientX, e.clientY);
+  });
+  canvas.addEventListener("pointercancel", () => { touchStart = null; });
+
+  // -----------------------------
+  // ゲーム進行
+  // -----------------------------
+  function startRun() {
+    score = 0;
+    player.x = 0; player.y = 0;
+    player.dx = 0; player.dy = 1;
+    player.speed = CFG.baseSpeed;
+    inputDelay = CFG.baseInputDelay;
+    inputQueue.length = 0;
+    mode = "NORMAL"; currentPhase = "NORMAL";
+    updateScoreUI();
+    updateModeUI();
+    resetStage();
+    setState(STATE.READY);
+    phaseFreezeUntil = performance.now() / 1000 + 0.5; // 0.5秒 Ready
+    setTimeout(() => setState(STATE.PLAY), 500);
+  }
   function gameOver() {
-    state.running = false;
-    if (state.score > best) {
-      best = state.score;
-      localStorage.setItem(BEST_KEY, String(best));
-      bestEl.textContent = 'BEST ' + best;
-    }
-    setTimeout(() => {
-      ovTitle.textContent = 'ゲームオーバー';
-      ovText.innerHTML = `通した数<div class="big">${state.score}</div>BEST ${best}`;
-      startBtn.textContent = 'もう一度';
-      overlay.classList.remove('hidden');
-    }, 900);
+    if (state !== STATE.PLAY) return;
+    setState(STATE.GAMEOVER);
+    if (score > best) { best = score; localStorage.setItem("reverseRun.best", String(best)); }
+    document.getElementById("resultScore").textContent = score;
+    document.getElementById("resultBest").textContent = best;
+    document.getElementById("startBest").textContent = best;
+    if (navigator.vibrate) navigator.vibrate(80);
+    playTone(110, 0.4, "sawtooth");
+  }
+  function setState(s) {
+    state = s;
+    document.getElementById("startOverlay").classList.toggle("hidden", s !== STATE.START);
+    document.getElementById("resultOverlay").classList.toggle("hidden", s !== STATE.GAMEOVER);
   }
 
-  function drawNeedle(ctx, n, H) {
-    const eyeScale = n.holeSize / 96;
-    const imgH = 160 * eyeScale;
-    const imgW = 80 * eyeScale;
-    const x = n.x;
-    const bulgeH = imgH * 0.9;
-
-    // Metallic shaft gradient (chrome-like)
-    const shaftW = Math.max(10, imgW * 0.42);
-    const sg = ctx.createLinearGradient(x - shaftW, 0, x + shaftW, 0);
-    sg.addColorStop(0.00, '#1a1c24');
-    sg.addColorStop(0.15, '#545b6a');
-    sg.addColorStop(0.32, '#a0a8b6');
-    sg.addColorStop(0.48, '#e8edf3');
-    sg.addColorStop(0.52, '#ffffff');
-    sg.addColorStop(0.68, '#c8cfd8');
-    sg.addColorStop(0.82, '#7a8292');
-    sg.addColorStop(1.00, '#141620');
-
-    // Drop shadow for shaft
-    ctx.save();
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    ctx.filter = 'blur(3px)';
-    ctx.fillRect(x - shaftW / 2 + 2, 0, shaftW, H);
-    ctx.restore();
-
-    ctx.fillStyle = sg;
-    ctx.fillRect(x - shaftW / 2, 0, shaftW, n.holeY - bulgeH / 2);
-    ctx.fillRect(x - shaftW / 2, n.holeY + bulgeH / 2, shaftW, H - (n.holeY + bulgeH / 2));
-
-    // Top tapered tip (sharp point)
-    ctx.fillStyle = '#cfd5dc';
-    ctx.beginPath();
-    ctx.moveTo(x - shaftW / 2, 2);
-    ctx.lineTo(x + shaftW / 2, 2);
-    ctx.lineTo(x, -14);
-    ctx.closePath();
-    ctx.fill();
-
-    // Draw the SVG needle eye image centered at holeY
-    if (needleImgReady) {
-      ctx.drawImage(needleImg, x - imgW / 2, n.holeY - imgH / 2, imgW, imgH);
+  // -----------------------------
+  // 衝突判定
+  // -----------------------------
+  function checkWallCollision() {
+    for (const s of segments) {
+      if (player.y >= s.bottomY && player.y <= s.topY) {
+        const half = s.width / 2;
+        if (player.x < s.cx - half + player.radius ||
+            player.x > s.cx + half - player.radius) {
+          return true;
+        }
+        return false;
+      }
     }
+    return true;
   }
 
-  let lastT = 0;
-  function loop(t) {
-    const dt = Math.min(0.033, (t - lastT) / 1000 || 0);
-    lastT = t;
+  // -----------------------------
+  // ループ
+  // -----------------------------
+  function loop(ts) {
+    const now = ts / 1000;
+    const dt = Math.min(0.05, (now - lastTs) || 0);
+    lastTs = now;
 
-    // Update
-    if (state.running && !state.exploding) {
-      // Physics
-      const accel = state.pressing ? LIFT : GRAVITY;
-      state.thread.vy += accel * dt;
-      state.thread.vy = Math.max(-MAX_V, Math.min(MAX_V, state.thread.vy));
-      state.thread.y += state.thread.vy * dt;
+    while (inputQueue.length > 0 && inputQueue[0].fireAt <= now) {
+      const p = inputQueue.shift();
+      const m = Math.hypot(p.dir.x, p.dir.y);
+      if (m > 0.01) { player.dx = p.dir.x / m; player.dy = p.dir.y / m; }
+    }
 
-      // Top/bottom bounds → game over
-      const tx = W * THREAD_X_RATIO;
-      if (state.thread.y < 10 || state.thread.y > H - 10) {
-        explode(tx, Math.max(10, Math.min(H - 10, state.thread.y)));
-        gameOver();
-      }
+    if (state === STATE.PLAY && now >= phaseFreezeUntil) {
+      player.x += player.dx * player.speed * dt;
+      player.y += player.dy * player.speed * dt;
 
-      // Rope physics
-      updateRope(dt, tx, state.thread.y, state.thread.vy);
-
-      // Spawn needles
-      state.spawnTimer -= dt;
-      if (state.spawnTimer <= 0) {
-        spawnNeedle();
-        state.spawnTimer = Math.max(0.9, 1.8 - state.score * 0.03);
-      }
-
-      // Move needles
-      state.speed += dt * 4;
-      for (const n of state.needles) {
-        n.x -= state.speed * dt;
-
-        if (!n.passed && !n.hit && n.x <= tx) {
-          const half = n.holeSize / 2;
-          if (state.thread.y >= n.holeY - half && state.thread.y <= n.holeY + half) {
-            n.passed = true;
-            state.score++;
-            scoreEl.textContent = state.score;
-          } else {
-            n.hit = true;
-            explode(tx, state.thread.y);
-            gameOver();
-          }
+      const newScore = Math.max(0, Math.floor(player.y / CFG.scorePerDistance));
+      if (newScore !== score) {
+        score = newScore;
+        updateScoreUI();
+        player.speed = currentSpeed(score);
+        inputDelay = currentDelay(score);
+        const resolved = resolvePhase(score);
+        if (resolved !== currentPhase) {
+          currentPhase = resolved;
+          mode = resolved;
+          updateModeUI();
+          flashPhase(resolved);
+          phaseFreezeUntil = now + CFG.phaseFreeze;
+          playTone(880, 0.08);
         }
       }
-      state.needles = state.needles.filter(n => n.x > -30);
+
+      tickStage();
+
+      if (checkWallCollision()) gameOver();
     }
 
-    if (state.exploding) {
-      state.explodeT += dt;
-      for (const p of state.particles) {
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.vy += 500 * dt;
-        p.life -= dt * 1.2;
-      }
-    }
-
-    // Stars (parallax)
-    for (const s of state.stars) {
-      s.x -= s.s * dt * (state.running ? 1 : 0.3);
-      if (s.x < -5) { s.x = W + 5; s.y = Math.random() * H; }
-    }
-
-    // Draw
-    ctx.clearRect(0, 0, W, H);
-
-    // Stars
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    for (const s of state.stars) {
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    const tx = W * THREAD_X_RATIO;
-
-    // Needles (realistic metallic)
-    for (const n of state.needles) {
-      drawNeedle(ctx, n, H);
-    }
-
-    // Rope (thread) - drawn as smooth curve through physics points
-    if (state.rope.length > 1) {
-      const r = state.rope;
-
-      // Shadow layer
-      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-      ctx.lineWidth = 5;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(r[0].x + 1, r[0].y + 3);
-      for (let i = 1; i < r.length - 1; i++) {
-        const xc = (r[i].x + r[i + 1].x) / 2 + 1;
-        const yc = (r[i].y + r[i + 1].y) / 2 + 3;
-        ctx.quadraticCurveTo(r[i].x + 1, r[i].y + 3, xc, yc);
-      }
-      ctx.lineTo(r[r.length - 1].x + 1, r[r.length - 1].y + 3);
-      ctx.stroke();
-
-      // Main thread with gradient
-      const grad = ctx.createLinearGradient(0, 0, W, 0);
-      grad.addColorStop(0, '#ff5577');
-      grad.addColorStop(1, '#ff2244');
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(r[0].x, r[0].y);
-      for (let i = 1; i < r.length - 1; i++) {
-        const xc = (r[i].x + r[i + 1].x) / 2;
-        const yc = (r[i].y + r[i + 1].y) / 2;
-        ctx.quadraticCurveTo(r[i].x, r[i].y, xc, yc);
-      }
-      ctx.lineTo(r[r.length - 1].x, r[r.length - 1].y);
-      ctx.stroke();
-
-      // Highlight line
-      ctx.strokeStyle = 'rgba(255,200,210,0.5)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-
-    if (!state.exploding) {
-      // Thread tip (glowing bead)
-      ctx.fillStyle = '#ffd866';
-      ctx.shadowColor = '#ffd866';
-      ctx.shadowBlur = 14;
-      ctx.beginPath();
-      ctx.arc(tx, state.thread.y, 6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-    }
-
-    // Explosion particles
-    if (state.exploding && state.particles) {
-      for (const p of state.particles) {
-        if (p.life <= 0) continue;
-        ctx.fillStyle = `rgba(255,${Math.floor(120 + p.life * 130)},50,${p.life})`;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 3 + p.life * 3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
+    draw();
     requestAnimationFrame(loop);
   }
+
+  // -----------------------------
+  // 描画
+  // -----------------------------
+  function draw() {
+    const W = canvas.width, H = canvas.height;
+    const pxPerUnit = unitsToPx();
+
+    ctx.fillStyle = "#111111";
+    ctx.fillRect(0, 0, W, H);
+
+    const camY = player.y - UNITS_PER_VIEW_HEIGHT * 0.33;
+    const toScreen = (ux, uy) => ({
+      sx: W / 2 + ux * pxPerUnit,
+      sy: H - (uy - camY) * pxPerUnit
+    });
+
+    for (const s of segments) {
+      const half = s.width / 2;
+      const lTop    = toScreen(s.cx - half - 0.5, s.topY);
+      const lBottom = toScreen(s.cx - half,        s.bottomY);
+      ctx.fillStyle = "#2a2a2a";
+      ctx.fillRect(lTop.sx, lTop.sy, (lBottom.sx - lTop.sx), (lBottom.sy - lTop.sy));
+      const rTop    = toScreen(s.cx + half,        s.topY);
+      const rBottom = toScreen(s.cx + half + 0.5,  s.bottomY);
+      ctx.fillRect(rTop.sx, rTop.sy, (rBottom.sx - rTop.sx), (rBottom.sy - rTop.sy));
+      ctx.strokeStyle = "rgba(255,255,255,0.06)";
+      ctx.lineWidth = 1;
+      const fl = toScreen(s.cx, s.bottomY);
+      ctx.beginPath(); ctx.moveTo(fl.sx - 30, fl.sy); ctx.lineTo(fl.sx + 30, fl.sy); ctx.stroke();
+    }
+
+    const p = toScreen(player.x, player.y);
+    const grad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, pxPerUnit * 1.2);
+    grad.addColorStop(0, "rgba(255,255,255,0.45)");
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.arc(p.sx, p.sy, pxPerUnit * 1.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath(); ctx.arc(p.sx, p.sy, pxPerUnit * player.radius, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // -----------------------------
+  // UI
+  // -----------------------------
+  function updateScoreUI() { document.getElementById("scoreText").textContent = score; }
+  function updateModeUI()  { document.getElementById("modeText").textContent = mode; }
+  function flashPhase(label) {
+    const el = document.getElementById("phaseBanner");
+    el.textContent = "MODE: " + label;
+    el.classList.add("show");
+    setTimeout(() => el.classList.remove("show"), 900);
+  }
+
+  // -----------------------------
+  // シンプルSE (WebAudio)
+  // -----------------------------
+  let audioCtx = null;
+  function playTone(freq, dur = 0.1, type = "sine") {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type; osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + dur);
+    } catch (e) { /* ignore */ }
+  }
+
+  // -----------------------------
+  // ボタン / キーボード
+  // -----------------------------
+  document.getElementById("startOverlay").addEventListener("pointerdown", () => {
+    if (state === STATE.START) startRun();
+  });
+  document.getElementById("retryBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    startRun();
+  });
+  document.getElementById("reviveBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    setState(STATE.PLAY);
+    inputQueue.length = 0;
+    player.y -= 1.2;
+    player.dx = 0; player.dy = 1;
+    phaseFreezeUntil = performance.now() / 1000 + 0.4;
+  });
+
+  // キーボード (PCテスト用): 矢印でスワイプ相当
+  window.addEventListener("keydown", (e) => {
+    if (state !== STATE.PLAY) {
+      if (e.key === "Enter" || e.key === " ") {
+        if (state === STATE.START || state === STATE.GAMEOVER) startRun();
+      }
+      return;
+    }
+    let dir = null;
+    if (e.key === "ArrowRight") dir = { x:  1, y: 0 };
+    if (e.key === "ArrowLeft")  dir = { x: -1, y: 0 };
+    if (e.key === "ArrowUp")    dir = { x: 0,  y: 1 };
+    if (e.key === "ArrowDown")  dir = { x: 0,  y: -1 };
+    if (dir) {
+      dir = transform(dir, mode);
+      inputQueue.push({ dir, fireAt: performance.now() / 1000 + inputDelay });
+    }
+  });
+
+  setState(STATE.START);
   requestAnimationFrame(loop);
-
-  function startGame() {
-    overlay.classList.add('hidden');
-    hint.style.display = 'none';
-    reset();
-    state.running = true;
-  }
-
-  function pressDown(e) {
-    if (e) e.preventDefault();
-    if (!state.running) return;
-    state.pressing = true;
-  }
-  function pressUp(e) {
-    if (e) e.preventDefault();
-    state.pressing = false;
-  }
-
-  canvas.addEventListener('touchstart', pressDown, { passive: false });
-  canvas.addEventListener('touchend', pressUp, { passive: false });
-  canvas.addEventListener('touchcancel', pressUp, { passive: false });
-  canvas.addEventListener('mousedown', pressDown);
-  canvas.addEventListener('mouseup', pressUp);
-  canvas.addEventListener('mouseleave', pressUp);
-
-  startBtn.addEventListener('click', startGame);
-  startBtn.addEventListener('touchend', e => { e.preventDefault(); startGame(); }, { passive: false });
-
-  document.addEventListener('gesturestart', e => e.preventDefault());
-  document.addEventListener('dblclick', e => e.preventDefault());
-
-  reset();
 })();
 </script>
 </body>
